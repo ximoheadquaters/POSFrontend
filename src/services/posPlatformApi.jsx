@@ -19,9 +19,9 @@ function toError(error) {
   const body = error.response.data?.error;
   const defaults = {
     401: "Your session has expired. Please sign in again.",
-    403: "You do not have permission to manage POS organizations.",
-    422: "The POS Platform could not validate this change.",
-    503: "The POS Platform is currently unavailable.",
+    403: "You do not have permission to manage clients.",
+    422: "The POS server did not accept this change.",
+    503: "The POS server is not available right now.",
   };
   return new PosPlatformError(
     body?.message ||
@@ -45,7 +45,16 @@ async function request(config) {
 }
 
 export const posPlatformApi = {
-  listPlans: () => request({ url: "/admin/pos/plans" }),
+  listServers: () => request({ url: "/admin/pos/servers" }),
+  connectServer: (key) =>
+    request({ method: "post", url: "/admin/pos/servers", data: { key } }),
+  removeServer: (code) =>
+    request({
+      method: "delete",
+      url: `/admin/pos/servers/${encodeURIComponent(code)}`,
+    }),
+  listPlans: (server) =>
+    request({ url: "/admin/pos/plans", params: { server } }),
   listOrganizations: () => request({ url: "/admin/pos/organizations" }),
   createOrganization: (body, idempotencyKey) =>
     request({
@@ -62,22 +71,17 @@ export const posPlatformApi = {
     request({
       url: `/admin/pos/organizations/${encodeURIComponent(organizationId)}/modules`,
     }),
-  updateSubscription: (organizationId, body) =>
-    request({
-      method: "patch",
-      url: `/admin/pos/organizations/${encodeURIComponent(organizationId)}/subscription`,
-      data: body,
-    }),
-  setModuleOverride: (organizationId, moduleCode, body) =>
+  setLicense: (organizationId, active) =>
     request({
       method: "put",
-      url: `/admin/pos/organizations/${encodeURIComponent(organizationId)}/modules/${encodeURIComponent(moduleCode)}`,
-      data: body,
+      url: `/admin/pos/organizations/${encodeURIComponent(organizationId)}/license`,
+      data: { active },
     }),
-  removeModuleOverride: (organizationId, moduleCode) =>
+  saveSetup: (organizationId, body) =>
     request({
-      method: "delete",
-      url: `/admin/pos/organizations/${encodeURIComponent(organizationId)}/modules/${encodeURIComponent(moduleCode)}`,
+      method: "put",
+      url: `/admin/pos/organizations/${encodeURIComponent(organizationId)}/setup`,
+      data: body,
     }),
   resendOwnerInvitation: (organizationId, email) =>
     request({

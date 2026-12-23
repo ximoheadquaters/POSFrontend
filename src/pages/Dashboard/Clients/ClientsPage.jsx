@@ -1,251 +1,132 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import Button from "../../../components/common/Button";
-import Modal from "../../../components/common/Modal";
 import {
-  AdminBreadcrumbs,
   AdminError,
   AdminLoading,
+  Notice,
+  PageHeader,
+  StatusBadge,
 } from "../../../components/admin/AdminUi";
-import { PageHeader, StatusBadge } from "../../../components/pos/PosUi";
 import usePosResource from "../../../hooks/usePosResource";
 import { platformAdminApi } from "../../../services/platformAdminApi";
+import {
+  posPlatformApi,
+  unwrapCollection,
+} from "../../../services/posPlatformApi";
+import { mergeClients, searchClients, serverName } from "./clientList";
 
-const initialForm = {
-  kind: "company",
-  status: "prospect",
-  legalName: "",
-  displayName: "",
-  primaryEmail: "",
-  primaryPhone: "",
-  industry: "",
-  currency: "PHP",
-  timezone: "Asia/Manila",
-};
+async function loadClients() {
+  const [clients, organizations] = await Promise.all([
+    platformAdminApi.listClients(),
+    posPlatformApi.listOrganizations().then(
+      (payload) => ({
+        list: unwrapCollection(payload, ["organizations"]),
+        unavailable: payload?.unavailable ?? [],
+      }),
+      (error) => ({ list: null, error }),
+    ),
+  ]);
+  return {
+    rows: mergeClients(clients, organizations.list),
+    posError: organizations.error,
+    unavailable: organizations.unavailable ?? [],
+  };
+}
 
 export default function ClientsPage() {
   const navigate = useNavigate();
-  const resource = usePosResource(platformAdminApi.listClients, []);
-  const [creating, setCreating] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(initialForm);
-  const [error, setError] = useState("");
+  const resource = usePosResource(loadClients, []);
+  const [search, setSearch] = useState("");
 
-  async function create(event) {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      const client = await platformAdminApi.createClient(form);
-      setCreating(false);
-      navigate(`/admin/clients/${client.id}`);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setSaving(false);
-    }
-  }
+  if (!resource.data && resource.loading) return <AdminLoading />;
+  if (!resource.data)
+    return <AdminError error={resource.error} retry={resource.refresh} />;
+  const { rows, posError, unavailable } = resource.data;
+  const shown = searchClients(rows, search);
 
   return (
     <>
-      <AdminBreadcrumbs items={[{ label: "Clients" }]} />
       <PageHeader
         title="Clients"
-        description="Manage core client information and the Ximo systems assigned to each client."
-        actions={<Button onClick={() => setCreating(true)}>Add client</Button>}
+        actions={
+          <Button onClick={() => navigate("/admin/clients/new")}>
+            New client
+          </Button>
+        }
       />
-      {resource.loading ? (
-        <AdminLoading />
-      ) : resource.error ? (
-        <AdminError error={resource.error} retry={resource.refresh} />
-      ) : (
-        <div className="overflow-hidden rounded-card border border-neutral-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-neutral-200">
-              <thead className="bg-neutral-50">
-                <tr>
-                  {[
-                    "Client",
-                    "Type",
-                    "Status",
-                    "Systems",
-                    "Contact",
-                    "Actions",
-                  ].map((heading) => (
-                    <th
-                      key={heading}
-                      className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-500"
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100">
-                {resource.data?.map((client) => (
-                  <tr key={client.id}>
-                    <td className="px-5 py-4">
-                      <p className="font-medium">
-                        {client.display_name || client.legal_name}
-                      </p>
-                      <p className="text-xs text-neutral-400">
-                        {client.legal_name}
-                      </p>
-                    </td>
-                    <td className="px-5 py-4 text-sm capitalize">
-                      {client.kind}
-                    </td>
-                    <td className="px-5 py-4">
-                      <StatusBadge value={client.status} />
-                    </td>
-                    <td className="px-5 py-4 text-sm">
-                      {client.client_systems?.length || 0}
-                    </td>
-                    <td className="px-5 py-4 text-sm text-neutral-600">
-                      {client.primary_email || client.primary_phone || "—"}
-                    </td>
-                    <td className="px-5 py-4">
-                      <Link
-                        className="text-sm font-semibold text-primary"
-                        to={`/admin/clients/${client.id}`}
-                      >
-                        View & manage
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!resource.data?.length && (
-            <div className="p-10 text-center text-sm text-neutral-500">
-              No clients yet. Add the first client to begin.
-            </div>
-          )}
+      {(posError || unavailable.length > 0) && (
+        <div className="mb-4">
+          <Notice tone="warn">
+            {posError
+              ? `The POS servers could not be reached. ${posError.message}`
+              : `No answer from: ${unavailable.map(serverName).join(", ")}.`}{" "}
+            Some licenses are not shown and some clients may be missing.{" "}
+            <button
+              type="button"
+              className="font-semibold underline underline-offset-2"
+              onClick={resource.refresh}
+            >
+              Try again
+            </button>
+          </Notice>
         </div>
       )}
-      <Modal
-        isOpen={creating}
-        onClose={() => !saving && setCreating(false)}
-        title="Add client"
-      >
-        <form onSubmit={create} className="space-y-4">
-          {error && (
-            <div
-              role="alert"
-              className="rounded-button bg-red-50 p-3 text-sm text-red-800"
-            >
-              {error}
-            </div>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Legal name"
-              required
-              value={form.legalName}
-              onChange={(value) => setForm({ ...form, legalName: value })}
-            />
-            <Field
-              label="Display name"
-              value={form.displayName}
-              onChange={(value) => setForm({ ...form, displayName: value })}
-            />
-            <SelectField
-              label="Client type"
-              value={form.kind}
-              options={["company", "individual"]}
-              onChange={(value) => setForm({ ...form, kind: value })}
-            />
-            <SelectField
-              label="Status"
-              value={form.status}
-              options={["prospect", "active", "inactive"]}
-              onChange={(value) => setForm({ ...form, status: value })}
-            />
-            <Field
-              label="Email"
-              type="email"
-              value={form.primaryEmail}
-              onChange={(value) => setForm({ ...form, primaryEmail: value })}
-            />
-            <Field
-              label="Phone"
-              value={form.primaryPhone}
-              onChange={(value) => setForm({ ...form, primaryPhone: value })}
-            />
-            <Field
-              label="Industry"
-              value={form.industry}
-              onChange={(value) => setForm({ ...form, industry: value })}
-            />
-            <Field
-              label="Currency"
-              required
-              maxLength={3}
-              value={form.currency}
-              onChange={(value) => setForm({ ...form, currency: value })}
-            />
-          </div>
-          <Field
-            label="Timezone"
-            required
-            value={form.timezone}
-            onChange={(value) => setForm({ ...form, timezone: value })}
+      {rows.length > 0 && (
+        <label className="relative mb-4 block">
+          <span className="sr-only">Search clients</span>
+          <MagnifyingGlass
+            size={20}
+            aria-hidden="true"
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-500"
           />
-          <div className="flex justify-end gap-3 pt-2">
-            <Button
-              variant="ghost"
-              onClick={() => setCreating(false)}
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" loading={saving}>
-              Create client
-            </Button>
-          </div>
-        </form>
-      </Modal>
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search name or email"
+            className="min-h-12 w-full rounded-button border border-neutral-200 bg-white pl-12 pr-4 placeholder:text-neutral-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+        </label>
+      )}
+      {shown.length > 0 ? (
+        <ul className="divide-y divide-neutral-200 overflow-hidden rounded-card bg-white">
+          {shown.map((row) => (
+            <li key={row.key}>
+              <Link
+                to={row.to}
+                className="flex min-h-[72px] items-center gap-4 px-5 py-3 hover:bg-neutral-100 focus-visible:ring-inset focus-visible:ring-offset-0"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">
+                    {row.name}
+                  </span>
+                  <span className="block truncate text-sm text-neutral-500">
+                    {[row.type, row.contact].filter(Boolean).join(" · ") ||
+                      "No contact details"}
+                  </span>
+                </span>
+                <StatusBadge tone={row.license.tone}>
+                  {row.license.label}
+                </StatusBadge>
+                <CaretRight
+                  size={18}
+                  aria-hidden="true"
+                  className="hidden shrink-0 text-neutral-500 sm:block"
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-card bg-white p-10 text-center text-neutral-600">
+          {rows.length
+            ? `No client matches “${search.trim()}”.`
+            : "No clients yet. Press New client to add the first one."}
+        </p>
+      )}
     </>
-  );
-}
-
-function Field({ label, onChange, ...props }) {
-  const id = label.toLowerCase().replaceAll(" ", "-");
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
-        {label}
-      </label>
-      <input
-        id={id}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-button border border-neutral-300 px-3 py-2.5 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-        {...props}
-      />
-    </div>
-  );
-}
-
-function SelectField({ label, value, options, onChange }) {
-  const id = label.toLowerCase().replaceAll(" ", "-");
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-button border border-neutral-300 bg-white px-3 py-2.5"
-      >
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option.replaceAll("_", " ")}
-          </option>
-        ))}
-      </select>
-    </div>
   );
 }

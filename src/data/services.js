@@ -51,7 +51,7 @@ export const mockServices = [
           'Basic reporting',
         ],
         popular: false,
-        cta: 'Get Started',
+        cta: 'Contact Sales',
       },
       {
         name: 'Professional',
@@ -69,7 +69,7 @@ export const mockServices = [
           'CRM integration',
         ],
         popular: true,
-        cta: 'Start Free Trial',
+        cta: 'Contact Sales',
       },
       {
         name: 'Enterprise',

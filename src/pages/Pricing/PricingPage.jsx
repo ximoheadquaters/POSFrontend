@@ -54,28 +54,20 @@ const FALLBACK_PLANS = [
 ];
 
 export default function PricingPage() {
-  const [plans, setPlans] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [plans, setPlans] = useState(FALLBACK_PLANS);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [businessFilter, setBusinessFilter] = useState("all"); // 'all', 'retail', 'food_service', 'retail_and_food_service'
   const navigate = useNavigate();
 
   const fetchPlans = async () => {
-    setLoading(true);
-    setError(null);
     try {
       const data = await publicApi.getPublicPlans();
       if (Array.isArray(data) && data.length > 0) {
         setPlans(data);
-      } else {
-        // Fallback to static catalog if API returns empty
-        setPlans(FALLBACK_PLANS);
       }
     } catch (err) {
       console.warn("Using fallback plans catalog due to API error:", err?.message);
-      setPlans(FALLBACK_PLANS);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -84,7 +76,7 @@ export default function PricingPage() {
   }, []);
 
   const handleSelectPlan = (planCode) => {
-    navigate(`/checkout?plan=${planCode}`);
+    navigate(`/contact?plan=${encodeURIComponent(planCode)}`);
   };
 
   return (
@@ -239,7 +231,7 @@ export default function PricingPage() {
                           : "bg-[#E6F2E9] text-primary hover:bg-[#D4E7D9] active:scale-[0.99]"
                       }`}
                     >
-                      {isUnavailable ? "Unavailable" : "Get Started"}
+                      {isUnavailable ? "Unavailable" : "Contact Sales"}
                     </button>
                   </div>
                 </div>

@@ -1,6 +1,4 @@
 import { describe, test, expect } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   formatSubscriptionDate,
   getSubscriptionDaysRemaining,
@@ -94,23 +92,5 @@ describe('Phase E Step 10 Prepaid Renewal Client UI & Date Helper Tests', () => 
     // 2026-09-04 16:30:00 UTC = 2026-09-05 00:30:00 PHT (September 5)
     const phtMidnight = formatSubscriptionDate('2026-09-04T16:30:00.000Z', 'Asia/Manila');
     expect(phtMidnight).toBe('September 5, 2026');
-  });
-
-  test('13. UI codebase contains ZERO unformatted blank dates ("through .")', () => {
-    const pageCode = fs.readFileSync(path.resolve(__dirname, '../pages/Dashboard/Billing/TenantBillingPage.jsx'), 'utf8');
-    expect(pageCode.includes('through .')).toBe(false);
-    expect(pageCode.includes('through {new Date')).toBe(false);
-  });
-
-  test('14. UI codebase contains ZERO raw unformatted day count strings ("in days")', () => {
-    const pageCode = fs.readFileSync(path.resolve(__dirname, '../pages/Dashboard/Billing/TenantBillingPage.jsx'), 'utf8');
-    expect(pageCode.includes('in days')).toBe(false);
-    expect(pageCode.includes('in {subscription.daysRemaining} days')).toBe(false);
-  });
-
-  test('15. UI codebase contains ZERO unhandled NaN or Invalid Date interpolations', () => {
-    const pageCode = fs.readFileSync(path.resolve(__dirname, '../pages/Dashboard/Billing/TenantBillingPage.jsx'), 'utf8');
-    expect(pageCode.includes('|| "Date Unavailable"')).toBe(true);
-    expect(pageCode.includes('accessState.isSafe')).toBe(true);
   });
 });

@@ -4,7 +4,86 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("/fonts/HankenGrotesk-400.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("/fonts/HankenGrotesk-500.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("/fonts/HankenGrotesk-600.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("/fonts/HankenGrotesk-700.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
 @layer base {
+  :root {
+    --primary: 26 89 59;
+    --primary-50: 232 245 238;
+    --primary-100: 197 228 212;
+    --primary-200: 158 209 183;
+    --primary-300: 109 189 151;
+    --primary-400: 77 174 126;
+    --primary-500: 26 89 59;
+    --primary-600: 22 79 52;
+    --primary-700: 17 67 43;
+    --primary-800: 13 55 35;
+    --primary-900: 6 40 25;
+    --neutral-50: 249 250 251;
+    --neutral-100: 243 244 246;
+    --neutral-200: 229 231 235;
+    --neutral-300: 209 213 219;
+    --neutral-400: 156 163 175;
+    --neutral-500: 107 114 128;
+    --neutral-600: 75 85 99;
+    --neutral-700: 55 65 81;
+    --neutral-800: 31 41 55;
+    --neutral-900: 17 24 39;
+    --radius-button: 8px;
+    --radius-card: 12px;
+  }
+
+  /* The same look as the Ximo POS. */
+  .admin {
+    --primary: 18 59 42;
+    --primary-50: 227 237 226;
+    --primary-100: 211 226 211;
+    --primary-200: 175 201 180;
+    --primary-300: 134 172 144;
+    --primary-400: 76 122 100;
+    --primary-500: 42 107 75;
+    --primary-600: 27 112 72;
+    --primary-700: 12 44 31;
+    --primary-800: 12 44 31;
+    --primary-900: 8 33 22;
+    --neutral-50: 238 241 236;
+    --neutral-100: 230 235 228;
+    --neutral-200: 221 227 220;
+    --neutral-300: 203 212 202;
+    --neutral-400: 101 117 107;
+    --neutral-500: 83 101 91;
+    --neutral-600: 64 82 74;
+    --neutral-700: 43 61 52;
+    --neutral-800: 27 48 38;
+    --neutral-900: 16 38 28;
+    --radius-button: 12px;
+    --radius-card: 14px;
+    font-family: "Hanken Grotesk", "Segoe UI", sans-serif;
+  }
+
   html { scroll-behavior: smooth; }
 
   body { @apply bg-white font-sans text-neutral-800 antialiased; }

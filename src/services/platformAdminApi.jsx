@@ -28,7 +28,7 @@ export const platformAdminApi = {
       await supabase
         .from("clients")
         .select(
-          "id, kind, status, legal_name, display_name, primary_email, primary_phone, industry, created_at, client_systems(id, system_code, status)",
+          "id, kind, status, legal_name, display_name, primary_email, primary_phone, industry, created_at, client_systems(id, system_code, external_tenant_id, status)",
         )
         .neq("status", "archived")
         .order("created_at", { ascending: false }),
@@ -70,13 +70,6 @@ export const platformAdminApi = {
         .select()
         .single(),
       "The client could not be created.",
-    );
-  },
-
-  async listSystems() {
-    return assertResult(
-      await supabase.from("systems").select("*").order("display_order"),
-      "Systems could not be loaded.",
     );
   },
 

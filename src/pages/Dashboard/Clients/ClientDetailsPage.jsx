@@ -1,437 +1,300 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Check } from "@phosphor-icons/react/dist/csr/Check";
 import Button from "../../../components/common/Button";
 import Modal from "../../../components/common/Modal";
 import {
-  AdminBreadcrumbs,
   AdminError,
   AdminLoading,
-} from "../../../components/admin/AdminUi";
-import {
-  InfoGrid,
+  BackLink,
+  Notice,
   PageHeader,
   StatusBadge,
-} from "../../../components/pos/PosUi";
+} from "../../../components/admin/AdminUi";
 import usePosResource from "../../../hooks/usePosResource";
 import { platformAdminApi } from "../../../services/platformAdminApi";
 import {
   posPlatformApi,
   unwrapCollection,
-  unwrapEntity,
 } from "../../../services/posPlatformApi";
+import { featureLabels, featuresFromModules } from "../POS/clientSetup";
+import {
+  moduleCode,
+  modulesFrom,
+  organizationFrom,
+  organizationName,
+} from "../POS/posModels";
+import {
+  businessTypeLabel,
+  formatDate,
+  licenseState,
+  posAssignment,
+  storeCode,
+} from "./clientList";
 
-function orgValue(org, ...keys) {
-  return keys.map((key) => org?.[key]).find((value) => value != null);
-}
-
-function newProvisioningKey() {
-  return `ximo-web-${crypto.randomUUID()}`;
+/** Opened by client record, or by POS account when that account has no record. */
+async function loadClient(clientId, organizationId) {
+  const client = clientId
+    ? await platformAdminApi.getClient(clientId)
+    : (await platformAdminApi.listClients()).find(
+        (item) => posAssignment(item)?.external_tenant_id === organizationId,
+      );
+  const id = organizationId ?? posAssignment(client)?.external_tenant_id;
+  if (!id) return { client };
+  try {
+    const [organization, modules] = await Promise.all([
+      posPlatformApi.getOrganization(id),
+      posPlatformApi.getModules(id),
+    ]);
+    return {
+      client,
+      id,
+      organization: organizationFrom(organization),
+      features: featureLabels(
+        featuresFromModules(
+          modulesFrom(modules)
+            .filter((module) => module.effectiveEnabled)
+            .map(moduleCode),
+        ),
+      ),
+    };
+  } catch (error) {
+    if (!client) throw error;
+    return { client, id, posError: error };
+  }
 }
 
 export default function ClientDetailsPage() {
-  const { clientId } = useParams();
+  const { clientId, organizationId } = useParams();
   const resource = usePosResource(
-    () => platformAdminApi.getClient(clientId),
-    [clientId],
+    () => loadClient(clientId, organizationId),
+    [clientId, organizationId],
   );
-  const systemsResource = usePosResource(platformAdminApi.listSystems, []);
-  const [adding, setAdding] = useState(false);
-  const [mode, setMode] = useState("create");
-  const [systemCode, setSystemCode] = useState("pos");
-  const [externalTenantId, setExternalTenantId] = useState("");
-  const [idempotencyKey, setIdempotencyKey] = useState(newProvisioningKey);
-  const [provisioning, setProvisioning] = useState({
-    name: "",
-    currency: "PHP",
-    timezone: "Asia/Manila",
-    planCode: "",
-    subscriptionStatus: "",
-    ownerEmail: "",
-    ownerName: "",
-  });
+  const [asking, setAsking] = useState(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
-  const [resendAssignment, setResendAssignment] = useState(null);
-  const [resending, setResending] = useState(false);
-  const posOrganizations = usePosResource(
-    () =>
-      adding && mode === "link"
-        ? posPlatformApi.listOrganizations()
-        : Promise.resolve([]),
-    [adding, mode],
-  );
-  const plansResource = usePosResource(
-    () =>
-      adding && mode === "create"
-        ? posPlatformApi.listPlans()
-        : Promise.resolve([]),
-    [adding, mode],
-  );
 
-  if (resource.loading) return <AdminLoading />;
-  if (resource.error)
-    return <AdminError error={resource.error} retry={resource.refresh} />;
-  const client = resource.data;
-  const name = client.display_name || client.legal_name;
-  const assignments = client.client_systems || [];
-  const assignedCodes = new Set(assignments.map((item) => item.system_code));
-  const availableSystems = (systemsResource.data || []).filter(
-    (system) =>
-      system.availability === "available" && !assignedCodes.has(system.code),
-  );
-  const organizations = unwrapCollection(posOrganizations.data, [
-    "organizations",
-  ]);
-  const plans = unwrapCollection(plansResource.data, ["plans"]).filter(
-    (plan) =>
-      plan.isAvailableForOnboarding !== false && plan.isActive !== false,
-  );
-  const selectedPlan = plans.find(
-    (plan) => plan.code === provisioning.planCode,
-  );
-  const allowedStatuses = selectedPlan?.allowedOnboardingStatuses || [
-    "trialing",
-    "active",
-  ];
+  if (!resource.data && resource.loading) return <AdminLoading />;
+  if (!resource.data)
+    return (
+      <>
+        <BackLink to="/admin/clients">Clients</BackLink>
+        <AdminError error={resource.error} retry={resource.refresh} />
+      </>
+    );
 
-  function openAddSystem() {
+  const { client, id, organization, features, posError } = resource.data;
+  const saved = posAssignment(client)?.metadata;
+  const name =
+    client?.display_name ||
+    client?.legal_name ||
+    organizationName(organization);
+  const owner = {
+    name: organization?.ownerName || saved?.ownerName || "",
+    email:
+      organization?.ownerEmail ||
+      saved?.ownerEmail ||
+      client?.primary_email ||
+      "",
+  };
+  const license = organization && licenseState(organization);
+
+  const actions = {
+    start: {
+      title: "Turn on this license?",
+      body: `${name} can use the POS again. The license will have no end date.`,
+      button: "Turn on license",
+      done: "License is on.",
+      run: () => posPlatformApi.setLicense(id, true),
+    },
+    keep: {
+      title: "Remove the end date?",
+      body: `${name} can keep using the POS with no end date.`,
+      button: "Remove end date",
+      done: "End date removed.",
+      run: () => posPlatformApi.setLicense(id, true),
+    },
+    stop: {
+      title: "Stop this license?",
+      body: `${name} cannot sell on the POS until you turn the license on again. Their records are kept.`,
+      button: "Stop license",
+      done: "License stopped.",
+      run: () => posPlatformApi.setLicense(id, false),
+    },
+    link: {
+      title: "Send a new password link?",
+      body: `The link goes to ${owner.email}. Older links stop working.`,
+      button: "Send link",
+      done: `A password link was sent to ${owner.email}.`,
+      run: () => posPlatformApi.resendOwnerInvitation(id, owner.email),
+    },
+  };
+  const action = actions[asking?.id];
+
+  function ask(actionId) {
     setMessage(null);
-    setMode("create");
-    setExternalTenantId("");
-    setIdempotencyKey(newProvisioningKey());
-    setProvisioning({
-      name: client.legal_name,
-      currency: client.preferred_currency || "PHP",
-      timezone: client.timezone || "Asia/Manila",
-      planCode: "",
-      subscriptionStatus: "",
-      ownerEmail: client.primary_email || "",
-      ownerName: client.display_name || client.legal_name,
-    });
-    setAdding(true);
+    setAsking({ id: actionId });
   }
 
-  async function submit(event) {
-    event.preventDefault();
+  async function confirm() {
     setSaving(true);
-    setMessage(null);
-    let organizationId = externalTenantId;
     try {
-      if (mode === "create") {
-        const payload = await posPlatformApi.createOrganization(
-          provisioning,
-          idempotencyKey,
-        );
-        const organization = unwrapEntity(payload, ["organization"]);
-        organizationId = orgValue(
-          organization,
-          "id",
-          "organizationId",
-          "organization_id",
-        );
-        if (!organizationId)
-          throw new Error(
-            "POS created the organization but did not return its ID.",
-          );
-        setExternalTenantId(organizationId);
-      }
-      await platformAdminApi.assignSystem(clientId, {
-        systemCode,
-        externalTenantId: organizationId,
-        metadata:
-          mode === "create"
-            ? {
-                ownerEmail: provisioning.ownerEmail,
-                ownerName: provisioning.ownerName,
-                invitationStatus: "pending",
-              }
-            : {},
-      });
-      setAdding(false);
-      setMessage({
-        type: "success",
-        text:
-          mode === "create"
-            ? "Ximo POS was created and assigned. Plan-default modules are active."
-            : "Existing POS organization assigned successfully.",
-      });
-      await resource.refresh();
+      await action.run();
+      setMessage({ tone: "good", text: action.done });
+      if (asking.id !== "link") resource.refresh();
     } catch (error) {
-      setMessage({
-        type: "error",
-        text:
-          organizationId && mode === "create"
-            ? `${error.message} The POS organization ID is ${organizationId}; retrying will safely reuse it.`
-            : error.message,
-      });
+      setMessage({ tone: "bad", text: error.message });
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function resendInvitation() {
-    const email =
-      resendAssignment?.metadata?.ownerEmail || client.primary_email;
-    setResending(true);
-    setMessage(null);
-    try {
-      await posPlatformApi.resendOwnerInvitation(
-        resendAssignment.external_tenant_id,
-        email,
-      );
-      setResendAssignment(null);
-      setMessage({
-        type: "success",
-        text: `A new POS password-setup link was sent to ${email}.`,
-      });
-    } catch (error) {
-      setMessage({ type: "error", text: error.message });
-      setResendAssignment(null);
-    } finally {
-      setResending(false);
+      setAsking(null);
     }
   }
 
   return (
     <>
-      <AdminBreadcrumbs
-        items={[{ label: "Clients", to: "/admin/clients" }, { label: name }]}
-      />
-      <PageHeader
-        title={name}
-        description="Core client information and connected Ximo systems."
-        actions={
-          <Link
-            className="text-sm font-semibold text-primary"
-            to="/admin/clients"
-          >
-            ← Back to clients
-          </Link>
-        }
-      />
-      {message && !adding && <Notice message={message} />}
-      <div className="grid gap-5 lg:grid-cols-3">
-        <section className="rounded-card border border-neutral-200 bg-white p-6 shadow-sm lg:col-span-2">
-          <h2 className="mb-5 text-lg font-semibold">Client information</h2>
-          <InfoGrid
-            items={[
-              { label: "Legal name", value: client.legal_name },
-              { label: "Client type", value: client.kind },
-              { label: "Industry", value: client.industry },
-              { label: "Primary email", value: client.primary_email },
-              { label: "Primary phone", value: client.primary_phone },
-              {
-                label: "Currency / timezone",
-                value: `${client.preferred_currency} · ${client.timezone}`,
-              },
-            ]}
-          />
-        </section>
-        <section className="rounded-card border border-neutral-200 bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
-            Client status
-          </p>
-          <div className="mt-3">
-            <StatusBadge value={client.status} />
-          </div>
-          <p className="mt-6 text-xs text-neutral-400">Client ID</p>
-          <p className="mt-1 break-all text-xs text-neutral-600">{client.id}</p>
-        </section>
-      </div>
-      <section className="mt-5 rounded-card border border-neutral-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-neutral-200 px-6 py-5">
-          <div>
-            <h2 className="text-lg font-semibold">Assigned systems</h2>
-            <p className="mt-1 text-sm text-neutral-500">
-              Products enabled for this client.
-            </p>
-          </div>
-          <Button
-            size="sm"
-            onClick={openAddSystem}
-            disabled={!availableSystems.length}
-          >
-            Add system
-          </Button>
+      <BackLink to="/admin/clients">Clients</BackLink>
+      <PageHeader title={name} description={businessTypeLabel(organization)} />
+      {message && (
+        <div className="mb-5">
+          <Notice tone={message.tone}>{message.text}</Notice>
         </div>
-        <div className="divide-y divide-neutral-100">
-          {assignments.map((assignment) => (
-            <div
-              key={assignment.id}
-              className="flex flex-col justify-between gap-3 px-6 py-5 sm:flex-row sm:items-center"
-            >
-              <div>
-                <p className="font-medium">
-                  {assignment.systems?.name || assignment.system_code}
-                </p>
-                <p className="text-xs text-neutral-400">
-                  External tenant: {assignment.external_tenant_id}
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <StatusBadge value={assignment.status} />
-                {assignment.system_code === "pos" && (
-                  <>
-                    <button
-                      type="button"
-                      className="text-sm font-semibold text-primary"
-                      onClick={() => setResendAssignment(assignment)}
-                    >
-                      Resend setup link
-                    </button>
-                    <Link
-                      className="text-sm font-semibold text-primary"
-                      to={`/admin/systems/pos/organizations/${assignment.external_tenant_id}`}
-                    >
-                      Manage POS
-                    </Link>
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
-          {!assignments.length && (
-            <div className="p-10 text-center text-sm text-neutral-500">
-              No systems assigned. Add Ximo POS to provision a new organization
-              and its plan modules.
-            </div>
-          )}
+      )}
+      {posError && (
+        <div className="mb-5">
+          <AdminError error={posError} retry={resource.refresh} />
         </div>
-      </section>
-      <Modal
-        isOpen={adding}
-        onClose={() => !saving && setAdding(false)}
-        title="Add Ximo system"
-      >
-        <form onSubmit={submit} className="space-y-5">
-          {message && <Notice message={message} />}
-          <div>
-            <label
-              htmlFor="system"
-              className="mb-1.5 block text-sm font-medium"
-            >
-              System
-            </label>
-            <select
-              id="system"
-              value={systemCode}
-              onChange={(event) => setSystemCode(event.target.value)}
-              className="w-full rounded-button border border-neutral-300 bg-white px-3 py-2.5"
-            >
-              {availableSystems.map((system) => (
-                <option key={system.code} value={system.code}>
-                  {system.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div
-            className="grid grid-cols-2 gap-2 rounded-button bg-neutral-100 p-1"
-            role="group"
-            aria-label="POS onboarding method"
+      )}
+      {!id && <NoPos client={client} onLinked={resource.refresh} />}
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {organization && (
+          <Card
+            title="Features"
+            action={
+              <Link
+                className="inline-flex min-h-11 items-center rounded-button bg-primary px-5 font-medium text-white hover:bg-primary-600"
+                to={`/admin/pos/${id}/setup`}
+              >
+                Change
+              </Link>
+            }
           >
-            <button
-              type="button"
-              onClick={() => setMode("create")}
-              className={`rounded-md px-3 py-2 text-sm font-medium ${mode === "create" ? "bg-white text-primary shadow-sm" : "text-neutral-500"}`}
-            >
-              Create new
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("link")}
-              className={`rounded-md px-3 py-2 text-sm font-medium ${mode === "link" ? "bg-white text-primary shadow-sm" : "text-neutral-500"}`}
-            >
-              Link existing
-            </button>
-          </div>
-          {mode === "create" ? (
-            <ProvisioningFields
-              values={provisioning}
-              setValues={setProvisioning}
-              plans={plans}
-              plansResource={plansResource}
-              selectedPlan={selectedPlan}
-              allowedStatuses={allowedStatuses}
-            />
-          ) : (
-            <ExistingOrganizationField
-              resource={posOrganizations}
-              organizations={organizations}
-              value={externalTenantId}
-              setValue={setExternalTenantId}
-            />
-          )}
-          <div className="rounded-button bg-neutral-50 p-3 text-xs text-neutral-500">
-            {mode === "create"
-              ? "POS creates the organization, subscription, owner invitation, default branch, and plan modules atomically. The website stores only the returned organization ID."
-              : "Use this only when the client already has a POS organization."}
-          </div>
-          <div className="flex justify-end gap-3">
-            <Button
-              variant="ghost"
-              onClick={() => setAdding(false)}
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              loading={saving}
-              disabled={
-                mode === "create"
-                  ? !provisioning.planCode ||
-                    !provisioning.subscriptionStatus ||
-                    !provisioning.ownerEmail ||
-                    !provisioning.ownerName
-                  : !externalTenantId
+            {!license.works ? (
+              <p className="text-neutral-600">
+                All features are hidden while the license is stopped.
+              </p>
+            ) : features.length ? (
+              <ul className="grid gap-x-6 sm:grid-cols-2">
+                {features.map((feature) => (
+                  <li key={feature} className="flex items-center gap-3 py-2">
+                    <Check
+                      size={18}
+                      weight="bold"
+                      aria-hidden="true"
+                      className="text-primary-500"
+                    />
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-neutral-600">Only basic selling is on.</p>
+            )}
+          </Card>
+        )}
+        <div className="space-y-5">
+          {license && (
+            <Card
+              title="License"
+              action={
+                <StatusBadge tone={license.tone}>{license.label}</StatusBadge>
               }
             >
-              {mode === "create"
-                ? "Create and assign POS"
-                : "Assign existing POS"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+              <p className="mb-4 text-neutral-600">
+                {!license.works
+                  ? "This client cannot sell on the POS."
+                  : license.endsAt
+                    ? `The POS stops working on ${formatDate(license.endsAt)}.`
+                    : "No end date."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {!license.works && (
+                  <Button size="sm" onClick={() => ask("start")}>
+                    Turn on license
+                  </Button>
+                )}
+                {license.endsAt && (
+                  <Button size="sm" onClick={() => ask("keep")}>
+                    Remove end date
+                  </Button>
+                )}
+                {license.works && (
+                  <button
+                    type="button"
+                    onClick={() => ask("stop")}
+                    className="min-h-11 rounded-button border border-red-200 px-4 text-sm font-medium text-red-800 hover:bg-red-50"
+                  >
+                    Stop license
+                  </button>
+                )}
+              </div>
+            </Card>
+          )}
+          {storeCode(id) && (
+            <Card title="Store code">
+              <p className="select-all text-xl font-semibold">
+                {storeCode(id)}
+              </p>
+              <p className="mt-1 text-neutral-600">
+                The client types this once on each new device.
+              </p>
+            </Card>
+          )}
+          <Card title={id ? "Owner" : "Contact"}>
+            {owner.name && <p className="font-medium">{owner.name}</p>}
+            <p className="break-all text-neutral-600">
+              {owner.email || "No email saved"}
+            </p>
+            {client?.primary_phone && (
+              <p className="text-neutral-600">{client.primary_phone}</p>
+            )}
+            {organization && owner.email && (
+              <button
+                type="button"
+                onClick={() => ask("link")}
+                className="mt-4 min-h-11 rounded-button border border-neutral-300 px-4 text-sm font-medium hover:bg-neutral-100"
+              >
+                Send new password link
+              </button>
+            )}
+          </Card>
+        </div>
+      </div>
+
       <Modal
-        isOpen={Boolean(resendAssignment)}
-        onClose={() => !resending && setResendAssignment(null)}
-        title="Resend POS setup link?"
+        isOpen={Boolean(action)}
+        onClose={() => !saving && setAsking(null)}
+        title={action?.title}
       >
-        <p className="text-sm text-neutral-600">
-          Send a new password-setup link to{" "}
-          <strong>
-            {resendAssignment?.metadata?.ownerEmail ||
-              client.primary_email ||
-              "the client owner"}
-          </strong>
-          ? Previously issued setup links should become invalid.
-        </p>
-        {!(resendAssignment?.metadata?.ownerEmail || client.primary_email) && (
-          <div
-            role="alert"
-            className="mt-4 rounded-button bg-red-50 p-3 text-sm text-red-800"
-          >
-            Add a primary client email before resending the setup link.
-          </div>
-        )}
+        <p className="text-neutral-600">{action?.body}</p>
         <div className="mt-6 flex justify-end gap-3">
           <Button
+            size="sm"
             variant="ghost"
-            onClick={() => setResendAssignment(null)}
-            disabled={resending}
+            onClick={() => setAsking(null)}
+            disabled={saving}
           >
             Cancel
           </Button>
           <Button
-            onClick={resendInvitation}
-            loading={resending}
-            disabled={
-              !(resendAssignment?.metadata?.ownerEmail || client.primary_email)
+            size="sm"
+            onClick={confirm}
+            loading={saving}
+            className={
+              asking?.id === "stop" ? "!bg-red-700 hover:!bg-red-800" : ""
             }
           >
-            Resend link
+            {action?.button}
           </Button>
         </div>
       </Modal>
@@ -439,204 +302,104 @@ export default function ClientDetailsPage() {
   );
 }
 
-function ProvisioningFields({
-  values,
-  setValues,
-  plans,
-  plansResource,
-  selectedPlan,
-  allowedStatuses,
-}) {
-  const set = (key) => (event) =>
-    setValues((current) => ({ ...current, [key]: event.target.value }));
-  if (plansResource.loading)
-    return (
-      <p className="text-sm text-neutral-500">Loading subscription plans…</p>
-    );
-  if (plansResource.error)
-    return (
-      <div
-        role="alert"
-        className="rounded-button border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-      >
-        {plansResource.error.message}
-      </div>
-    );
+function Card({ title, action, children }) {
   return (
-    <div className="space-y-4">
-      <Input
-        label="Business name"
-        value={values.name}
-        onChange={set("name")}
-        required
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Input
-          label="Currency"
-          value={values.currency}
-          onChange={set("currency")}
-          required
-          maxLength={3}
-        />
-        <Input
-          label="Timezone"
-          value={values.timezone}
-          onChange={set("timezone")}
-          required
-        />
+    <section className="rounded-card bg-white p-5">
+      <div className="mb-3 flex min-h-11 items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {action}
       </div>
-      <div>
-        <label htmlFor="planCode" className="mb-1.5 block text-sm font-medium">
-          Subscription plan
-        </label>
-        <select
-          id="planCode"
-          required
-          value={values.planCode}
-          onChange={(event) =>
-            setValues((current) => {
-              const plan = plans.find(
-                (candidate) => candidate.code === event.target.value,
-              );
-              return {
-                ...current,
-                planCode: event.target.value,
-                subscriptionStatus:
-                  plan?.allowedOnboardingStatuses?.[0] || "active",
-              };
-            })
-          }
-          className="w-full rounded-button border border-neutral-300 bg-white px-3 py-2.5"
-        >
-          <option value="">Select a plan</option>
-          {plans.map((plan) => (
-            <option key={plan.code} value={plan.code}>
-              {plan.name}
-              {plan.priceMonthly ? ` — ${plan.priceMonthly}/month` : ""}
-            </option>
-          ))}
-        </select>
-      </div>
-      {selectedPlan && (
-        <div className="rounded-button border border-primary-100 bg-primary-50 p-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-            Included modules
-          </p>
-          <p className="mt-1 text-sm text-primary-800">
-            {selectedPlan.modules?.map((module) => module.name).join(", ") ||
-              "No modules listed"}
-          </p>
-        </div>
-      )}
-      <div>
-        <label
-          htmlFor="subscriptionStatus"
-          className="mb-1.5 block text-sm font-medium"
-        >
-          Starting status
-        </label>
-        <select
-          id="subscriptionStatus"
-          required
-          disabled={!values.planCode}
-          value={values.subscriptionStatus}
-          onChange={set("subscriptionStatus")}
-          className="w-full rounded-button border border-neutral-300 bg-white px-3 py-2.5"
-        >
-          <option value="">Select a status</option>
-          {allowedStatuses.map((status) => (
-            <option key={status} value={status}>
-              {status}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Input
-        label="Owner email"
-        type="email"
-        value={values.ownerEmail}
-        onChange={set("ownerEmail")}
-        required
-      />
-      <Input
-        label="Owner name"
-        value={values.ownerName}
-        onChange={set("ownerName")}
-        required
-      />
-    </div>
+      {children}
+    </section>
   );
 }
 
-function ExistingOrganizationField({
-  resource,
-  organizations,
-  value,
-  setValue,
-}) {
-  if (resource.loading)
-    return <p className="text-sm text-neutral-500">Loading organizations…</p>;
-  if (resource.error)
-    return (
-      <div
-        role="alert"
-        className="rounded-button border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-      >
-        {resource.error.message}
-      </div>
-    );
-  return (
-    <div>
-      <label
-        htmlFor="organization"
-        className="mb-1.5 block text-sm font-medium"
-      >
-        Existing POS organization
-      </label>
-      <select
-        id="organization"
-        required
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        className="w-full rounded-button border border-neutral-300 bg-white px-3 py-2.5"
-      >
-        <option value="">Select an organization</option>
-        {organizations.map((org) => {
-          const id = orgValue(org, "id", "organizationId", "organization_id");
-          return (
-            <option key={id} value={id}>
-              {orgValue(org, "businessName", "business_name", "name") || id}
-            </option>
-          );
-        })}
-      </select>
-    </div>
+/** A client record made without a POS: make a new one, or link one that exists. */
+function NoPos({ client, onLinked }) {
+  const navigate = useNavigate();
+  const resource = usePosResource(
+    () =>
+      Promise.all([
+        posPlatformApi.listOrganizations(),
+        platformAdminApi.listClients(),
+      ]),
+    [client.id],
   );
-}
-
-function Input({ label, ...props }) {
-  const id = label.toLowerCase().replaceAll(" ", "-");
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
-        {label}
-      </label>
-      <input
-        id={id}
-        className="w-full rounded-button border border-neutral-300 px-3 py-2.5 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-        {...props}
-      />
-    </div>
+  const [chosen, setChosen] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const linked = new Set(
+    (resource.data?.[1] ?? []).map(
+      (item) => posAssignment(item)?.external_tenant_id,
+    ),
   );
-}
+  const free = unwrapCollection(resource.data?.[0], ["organizations"]).filter(
+    (item) => !linked.has(item.id),
+  );
 
-function Notice({ message }) {
+  async function link(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await platformAdminApi.assignSystem(client.id, {
+        systemCode: "pos",
+        externalTenantId: chosen,
+      });
+      onLinked();
+    } catch (requestError) {
+      setError(requestError.message);
+      setSaving(false);
+    }
+  }
+
   return (
-    <div
-      role={message.type === "error" ? "alert" : "status"}
-      className={`rounded-card border p-4 text-sm ${message.type === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}
-    >
-      {message.text}
+    <div className="mb-5">
+      <Card
+        title="This client has no POS yet"
+        action={
+          <Button
+            size="sm"
+            onClick={() => navigate(`/admin/clients/new?client=${client.id}`)}
+          >
+            Set up POS
+          </Button>
+        }
+      >
+        {error && <Notice tone="bad">{error}</Notice>}
+        {free.length > 0 && (
+          <form onSubmit={link} className="mt-3">
+            <label htmlFor="existing" className="mb-1.5 block text-sm">
+              Or connect a POS account that already exists
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <select
+                id="existing"
+                required
+                value={chosen}
+                onChange={(event) => setChosen(event.target.value)}
+                className="min-h-12 min-w-0 flex-1 rounded-button border border-neutral-300 bg-white px-3"
+              >
+                <option value="">Choose a POS account</option>
+                {free.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {organizationName(item)}
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="submit"
+                size="sm"
+                variant="secondary"
+                loading={saving}
+                disabled={!chosen}
+              >
+                Connect
+              </Button>
+            </div>
+          </form>
+        )}
+      </Card>
     </div>
   );
 }
