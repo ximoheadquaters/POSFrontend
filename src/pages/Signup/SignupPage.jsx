@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../config/supabase";
 import useAuth from "../../hooks/useAuth";
 import { authService } from "../../services/authService";
@@ -189,7 +189,6 @@ export default function SignupPage({
   initialMode = "signup",
   allowSignup = true,
 }) {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const {
     signIn,
@@ -197,9 +196,7 @@ export default function SignupPage({
     error: authError,
     clearError,
   } = useAuth();
-  const planFromUrl = searchParams.get("plan");
   const routeMode = initialMode === "signin" ? "signin" : "signup";
-  const shouldReturnToCheckout = searchParams.get("redirect") === "/checkout";
 
   const [mode, setMode] = useState(routeMode);
   const [formData, setFormData] = useState({
@@ -221,12 +218,6 @@ export default function SignupPage({
     useState(false);
 
   useEffect(() => {
-    if (planFromUrl) {
-      sessionStorage.setItem("ximo_selected_plan", planFromUrl);
-    }
-  }, [planFromUrl]);
-
-  useEffect(() => {
     setMode(routeMode);
     setFormError(null);
     setNotice("");
@@ -236,17 +227,9 @@ export default function SignupPage({
     clearError();
   }, [clearError, routeMode]);
 
-  const signupPath =
-    "/signup" + (planFromUrl ? "?plan=" + encodeURIComponent(planFromUrl) : "");
-  const checkoutPath =
-    "/checkout" +
-    (planFromUrl ? "?plan=" + encodeURIComponent(planFromUrl) : "");
-  const loginPath = planFromUrl ? "/login?redirect=/checkout" : "/login";
-  const authenticatedSignupPath = planFromUrl ? checkoutPath : "/pricing";
-  const verificationDestination =
-    planFromUrl || shouldReturnToCheckout ? "checkout" : "sign-in";
+  const authenticatedSignupPath = "/client";
   const signupEmailRedirectTo = () =>
-    accountVerificationRedirectUrl(window.location.origin, verificationDestination);
+    accountVerificationRedirectUrl(window.location.origin);
 
   const switchAuthMode = (nextMode) => {
     clearError();
@@ -256,7 +239,7 @@ export default function SignupPage({
     setVerificationSent(false);
     setResendStatus(null);
     setMode(nextMode);
-    navigate(nextMode === "signup" ? signupPath : loginPath);
+    navigate(nextMode === "signup" ? "/signup" : "/login");
   };
 
   const showPasswordReset = () => {
@@ -436,9 +419,7 @@ export default function SignupPage({
     try {
       const auth = await signIn(formData.email, formData.password);
       navigate(
-        shouldReturnToCheckout
-          ? "/checkout"
-          : ADMIN_ROLES.has(String(auth.role).toLowerCase())
+        ADMIN_ROLES.has(String(auth.role).toLowerCase())
             ? "/admin"
             : "/client",
         { replace: true },
@@ -574,7 +555,6 @@ export default function SignupPage({
                     <button type="button" onClick={handleResendConfirmation} disabled={resendLoading || resendStatus?.type === "success"} className="mt-4 text-sm font-semibold text-[#1A593B] hover:underline disabled:cursor-not-allowed disabled:opacity-60">{resendLoading ? "Sending..." : "Resend verification email"}</button>
                     {resendStatus && <p role={resendStatus.type === "error" ? "alert" : "status"} className={`mt-2 text-sm ${resendStatus.type === "error" ? "text-red-700" : "text-[#1A593B]"}`}>{resendStatus.message}</p>}
                     <button type="button" onClick={() => switchAuthMode("signin")} className="mt-6 min-h-12 w-full rounded-xl bg-[#1A593B] px-5 text-sm font-semibold text-white transition hover:bg-[#12472E]">I've verified my email — sign in</button>
-                    {!planFromUrl && <Link to="/pricing" className="mt-4 inline-flex text-sm font-semibold text-[#1A593B] hover:underline">View plans</Link>}
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">

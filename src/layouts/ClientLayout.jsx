@@ -39,7 +39,6 @@ const navigationGroups = [
   {
     label: "Account",
     items: [
-      { to: "/client/billing", label: "Billing", icon: "billing" },
       { to: "/client/settings", label: "Settings", icon: "settings" },
     ],
   },
@@ -50,7 +49,6 @@ function sectionTitle(pathname) {
   if (pathname.startsWith("/client/branches")) return "Branches";
   if (pathname.startsWith("/client/inventory")) return "Inventory";
   if (pathname.startsWith("/client/customers")) return "Customers";
-  if (pathname.startsWith("/client/billing")) return "Billing";
   if (pathname.startsWith("/client/settings")) return "Settings";
   return "Dashboard";
 }

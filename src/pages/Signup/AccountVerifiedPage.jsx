@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import XimoIconGreen from '../../assets/greenXimo.PNG';
 import { supabase } from '../../config/supabase';
-import { accountVerificationNextPath } from './accountVerification';
 
 function VerificationMark({ state }) {
   const failed = state === 'failed';
@@ -34,12 +33,8 @@ function VerificationMark({ state }) {
 
 export default function AccountVerifiedPage() {
   const [searchParams] = useSearchParams();
-  const next = searchParams.get('next');
-  const returnPath = accountVerificationNextPath(next);
-  const returnToCheckout = returnPath === '/checkout';
   const [state, setState] = useState('checking');
   const [error, setError] = useState('');
-  const [signedIn, setSignedIn] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -66,7 +61,6 @@ export default function AccountVerifiedPage() {
 
         if (!active) return;
         if (data.session || code || window.location.hash.includes('access_token=')) {
-          setSignedIn(Boolean(data.session));
           setState('verified');
           return;
         }
@@ -86,27 +80,18 @@ export default function AccountVerifiedPage() {
     };
   }, [searchParams]);
 
-  const verifiedActionPath =
-    returnToCheckout && !signedIn ? '/login?redirect=/checkout' : returnPath;
   const content =
     state === 'verified'
       ? {
           title: 'Account verified.',
-          body: returnToCheckout && signedIn
-            ? 'Your email is confirmed. Continue to checkout when you are ready to set up Ximo POS.'
-            : returnToCheckout
-              ? 'Your email is confirmed. Sign in to continue with your Ximo POS checkout.'
-            : 'Your email is confirmed. Sign in to continue to your Ximo workspace.',
-          action:
-            returnToCheckout && signedIn
-              ? 'Continue to checkout'
-              : 'Sign in to Ximo',
+          body: 'Your email is confirmed. Sign in to continue to your Ximo workspace.',
+          action: 'Sign in to Ximo',
         }
       : state === 'failed'
         ? {
             title: 'We could not verify this email.',
             body: error,
-            action: 'Create a new account',
+            action: 'Contact Ximo',
           }
         : {
             title: 'Confirming your email…',
@@ -131,7 +116,7 @@ export default function AccountVerifiedPage() {
         {state !== 'checking' && (
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <Link
-              to={state === 'verified' ? verifiedActionPath : '/signup'}
+              to={state === 'verified' ? '/login' : '/contact'}
               className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#1A593B] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#12472E] focus:outline-none focus:ring-2 focus:ring-[#1A593B] focus:ring-offset-2"
             >
               {content.action}

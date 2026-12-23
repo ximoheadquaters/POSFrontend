@@ -1,4 +1,4 @@
-import { Link, useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
 import { PortalIcon } from "../../components/portal/PortalShell";
 
@@ -38,7 +38,7 @@ export default function ClientPlaceholderPage({ section }) {
   const { user } = useAuth();
 
   if (section === "settings") {
-    return <SettingsPage clientPreview={clientPreview} user={user} workspace={workspace} />;
+    return <SettingsPage clientPreview={clientPreview} user={user} />;
   }
 
   const page = content[section] || content.reports;
@@ -219,20 +219,15 @@ function EmptyPanel({ page }) {
   );
 }
 
-function SettingsPage({ clientPreview, user, workspace }) {
+function SettingsPage({ clientPreview, user }) {
   const accountName = user?.user_metadata?.display_name || user?.user_metadata?.full_name || "Client account";
   const accountEmail = user?.email || "Development preview";
-  const subscription = workspace?.subscription;
-  const planName = subscription?.planDisplayName || "No plan information";
-  const monthlyPrice = subscription?.monthlyPrice || 0;
-  const status = subscription?.status || "active";
-  const currentPeriodEnd = subscription?.currentPeriodEnd;
 
   return (
     <div className="space-y-5 sm:space-y-6">
       <header className="border-b border-[#DDE8E0] pb-5">
         <h1 className="text-2xl font-semibold tracking-[-0.035em] text-[#17241C] sm:text-3xl">Settings</h1>
-        <p className="mt-1.5 text-sm leading-5 text-[#6B756E]">Account and subscription information for this workspace.</p>
+        <p className="mt-1.5 text-sm leading-5 text-[#6B756E]">Account information for this workspace.</p>
       </header>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.7fr)]">
         <section className="portal-surface">
@@ -245,22 +240,6 @@ function SettingsPage({ clientPreview, user, workspace }) {
             <SettingsRow label="Access" value="Store owner" />
           </dl>
         </section>
-        <aside className="portal-surface">
-          <div className="border-b border-[#E8EEE9] px-4 py-4 sm:px-5">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="portal-section-heading">Plan & billing</h2>
-              <StatusLabel value={String(status).replaceAll("_", " ")} />
-            </div>
-            <p className="mt-3 text-lg font-semibold text-[#25352B]">{planName}</p>
-            <p className="mt-1 text-sm text-[#748177]">{formatCurrency(monthlyPrice)} per month</p>
-            {currentPeriodEnd ? <p className="mt-2 text-xs text-[#748177]">Paid through {formatDate(currentPeriodEnd)}</p> : null}
-          </div>
-          <div className="px-4 py-3 sm:px-5">
-            <Link to="/client/billing" className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#1A593B] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#164A32]">
-              Billing
-            </Link>
-          </div>
-        </aside>
       </div>
     </div>
   );

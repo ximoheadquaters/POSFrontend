@@ -40,10 +40,6 @@ const ClientDetailsPage = lazyRoute(
   () => import("../pages/Dashboard/Clients/ClientDetailsPage"),
   "client-details",
 );
-const TenantBillingPage = lazyRoute(
-  () => import("../pages/Dashboard/Billing/TenantBillingPage"),
-  "tenant-billing",
-);
 const ServersPage = lazyRoute(
   () => import("../pages/Dashboard/Servers/ServersPage"),
   "servers",
@@ -52,8 +48,7 @@ const ClientSetupPage = lazyRoute(
   () => import("../pages/Dashboard/POS/ClientSetupPage"),
   "client-setup",
 );
-// Self-service signup and checkout are turned off: Ximo creates client accounts.
-// Those pages stay in the codebase so they can be turned on again.
+// Self-service signup is turned off: Ximo creates client accounts.
 const LoginPage = lazyRoute(() => import("../pages/Login/LoginPage"), "login");
 const ClientHomePage = lazyRoute(() => import("../pages/Client/ClientHomePage"), "client-home");
 const ClientPlaceholderPage = lazyRoute(
@@ -81,14 +76,6 @@ export default function AppRoutes() {
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/signup" element={<Navigate to="/contact" replace />} />
           <Route path="/checkout/*" element={<Navigate to="/contact" replace />} />
-          <Route
-            path="/settings/billing"
-            element={<Navigate to="/client/billing" replace />}
-          />
-          <Route
-            path="/billing"
-            element={<Navigate to="/client/billing" replace />}
-          />
         </Route>
         <Route element={<PublicRoute />}>
           <Route path="/login" element={<LoginPage />} />
@@ -118,10 +105,8 @@ export default function AppRoutes() {
               path="settings"
               element={<ClientPlaceholderPage section="settings" />}
             />
-            <Route
-              path="billing"
-              element={<TenantBillingPage />}
-            />
+            {/* Online payment was removed. Old billing links go to the client home. */}
+            <Route path="billing" element={<Navigate to="/client" replace />} />
           </Route>
         </Route>
         <Route element={<AdminRoute />}>

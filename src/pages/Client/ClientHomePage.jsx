@@ -10,7 +10,6 @@ export default function ClientHomePage() {
   const totalRevenue = workspace?.storeData?.metrics?.totalRevenue ?? null;
   const totalTransactions = workspace?.storeData?.metrics?.totalTransactions ?? null;
   const recentSales = workspace?.storeData?.recentSales || [];
-  const planName = workspace?.subscription?.planDisplayName || "No plan information";
   const branchCount = workspace?.storeData?.branches?.length || 0;
 
   const summary = [
@@ -125,7 +124,6 @@ export default function ClientHomePage() {
             <p className="portal-supporting-copy mt-1">Your Ximo connection and access.</p>
           </div>
           <dl className="divide-y divide-[#EDF1EE] px-4 sm:px-5">
-            <Detail label="Plan" value={planName} />
             <Detail label="Branches" value={branchCount ? `${branchCount} connected` : "No branch data"} />
             <Detail label="Account" value={clientPreview ? "Preview workspace" : accountName} />
           </dl>

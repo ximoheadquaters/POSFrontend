@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getServiceBySlug, mockServices } from "../../data/services";
 
@@ -19,21 +19,11 @@ function CheckIcon() {
 
 export default function ServicesPage() {
   const [searchParams] = useSearchParams();
-  const [billing, setBilling] = useState("monthly");
   const service = getServiceBySlug(searchParams.get("service")) || mockServices[0];
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [service?.slug]);
-
-  const plans = useMemo(() => {
-    if (!service) return [];
-    return service.pricing.map((plan) => ({
-      ...plan,
-      displayPrice:
-        billing === "annual" ? Math.round(plan.price * 0.82) : plan.price,
-    }));
-  }, [billing, service]);
 
   // The route intentionally has no content until a service is chosen from the navigation menu.
   if (!service) {
@@ -61,15 +51,7 @@ export default function ServicesPage() {
           <div className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm text-white/85">
             <span className="inline-flex items-center gap-2">
               <CheckIcon />
-              14-day free trial
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <CheckIcon />
               Guided onboarding
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <CheckIcon />
-              Cancel anytime
             </span>
           </div>
         </div>
@@ -77,108 +59,41 @@ export default function ServicesPage() {
 
       <section className="bg-[#F8F7F1] py-16 md:py-24">
         <div className="container-default">
-          <div className="flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-primary">
-                Plans & pricing
-              </p>
-              <h2 className="mt-3 text-4xl font-semibold tracking-[-0.05em] text-[#17241C] md:text-5xl">
-                Choose the plan that fits your operation.
+          {service.features.length > 0 && (
+            <>
+              <h2 className="text-3xl font-semibold tracking-[-0.045em] text-[#17241C] md:text-4xl">
+                What is included
               </h2>
-              <p className="mt-4 max-w-2xl text-base leading-7 text-[#59645C]">
-                Every plan gives you the core tools to run a smoother day.
-                Upgrade whenever your business needs more room.
-              </p>
-            </div>
-            <div
-              className="flex w-fit border border-[#B7CEBD] bg-white p-1"
-              aria-label="Billing period"
+              <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {service.features.map((feature) => (
+                  <article
+                    key={feature.title}
+                    className="border border-[#DCE2DC] bg-white p-6"
+                  >
+                    <h3 className="text-lg font-semibold text-[#17241C]">
+                      {feature.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-[#59645C]">
+                      {feature.description}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="mt-10 flex flex-col gap-5 border-t border-[#DCE2DC] pt-8 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-base text-[#39443D]">
+              The price depends on what your business needs.
+            </p>
+            <Link
+              to="/contact"
+              className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-primary px-6 text-sm font-semibold text-white transition-colors hover:bg-[#164F34]"
             >
-              <button
-                type="button"
-                onClick={() => setBilling("monthly")}
-                className={`px-5 py-2.5 text-sm font-bold transition-colors ${billing === "monthly" ? "bg-[#17241C] text-white" : "text-[#59645C] hover:text-primary"}`}
-              >
-                Monthly
-              </button>
-              <button
-                type="button"
-                onClick={() => setBilling("annual")}
-                className={`px-5 py-2.5 text-sm font-bold transition-colors ${billing === "annual" ? "bg-[#17241C] text-white" : "text-[#59645C] hover:text-primary"}`}
-              >
-                Annual <span className="hidden sm:inline">save 18%</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-12 grid items-stretch gap-4 lg:grid-cols-3">
-            {plans.map((plan) => (
-              <article
-                key={plan.name}
-                className={`relative flex min-h-[540px] flex-col border p-7 md:p-9 ${plan.popular ? "border-primary bg-primary text-white" : "border-[#DCE2DC] bg-white text-[#17241C]"}`}
-              >
-                {plan.popular && (
-                  <span className="absolute right-0 top-0 bg-[#C9E4CF] px-4 py-2 text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-                    Most popular
-                  </span>
-                )}
-                <h3 className="text-2xl font-semibold tracking-[-0.035em]">
-                  {plan.name}
-                </h3>
-                <p
-                  className={`mt-4 min-h-12 text-sm leading-6 ${plan.popular ? "text-white/72" : "text-[#59645C]"}`}
-                >
-                  {plan.description}
-                </p>
-                <div
-                  className={`mt-8 border-y py-6 ${plan.popular ? "border-white/20" : "border-[#E3E6E1]"}`}
-                >
-                  <span className="text-5xl font-semibold tracking-[-0.065em]">
-                    ${plan.displayPrice}
-                  </span>
-                  <span
-                    className={`ml-2 text-sm ${plan.popular ? "text-white/70" : "text-[#59645C]"}`}
-                  >
-                    / month
-                  </span>
-                  <p
-                    className={`mt-2 text-[11px] font-bold uppercase tracking-[0.14em] ${plan.popular ? "text-[#C9E4CF]" : "text-primary"}`}
-                  >
-                    {billing === "annual"
-                      ? "Billed annually"
-                      : "Billed monthly"}
-                  </p>
-                </div>
-                <ul className="mt-7 space-y-4">
-                  {plan.features.map((feature) => (
-                    <li
-                      key={feature}
-                      className={`flex gap-3 text-sm leading-5 ${plan.popular ? "text-white/85" : "text-[#39443D]"}`}
-                    >
-                      <span
-                        className={
-                          plan.popular ? "text-[#C9E4CF]" : "text-primary"
-                        }
-                      >
-                        <CheckIcon />
-                      </span>
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  to="/contact"
-                  className={`mt-auto inline-flex items-center justify-center px-5 py-3.5 text-sm font-semibold transition-colors ${plan.popular ? "bg-white text-primary hover:bg-[#E6F2E9]" : "bg-primary text-white hover:bg-[#164F34]"}`}
-                >
-                  {plan.cta}
-                </Link>
-              </article>
-            ))}
+              Contact us for price
+            </Link>
           </div>
         </div>
       </section>
     </div>
   );
 }
-
-
