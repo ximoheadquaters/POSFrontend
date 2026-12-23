@@ -191,6 +191,20 @@ function SetupForm({
     const name = details.name.trim();
     const ownerName = details.ownerName.trim();
     const ownerEmail = details.ownerEmail.trim().toLowerCase();
+    if (!progress.organizationId && !progress.clientId) {
+      // Check first, so a used email never leaves a POS without a client record.
+      const existing = (await platformAdminApi.listClients()).find(
+        (item) => item.primary_email?.trim().toLowerCase() === ownerEmail,
+      );
+      if (existing && posAssignment(existing))
+        throw Object.assign(
+          new Error(
+            `${existing.display_name || existing.legal_name} already uses ${ownerEmail} and has a POS. Use a different owner email.`,
+          ),
+          { nothingCreated: true },
+        );
+      progress.clientId = existing?.id;
+    }
     if (!progress.organizationId) {
       const planCode = licensePlanCode(
         unwrapCollection(await posPlatformApi.listPlans(server), ["plans"]),
@@ -204,6 +218,7 @@ function SetupForm({
         timezone: "Asia/Manila",
         planCode,
         subscriptionStatus: "active",
+        businessProfile: type,
         ownerEmail,
         ownerName,
       };
@@ -240,7 +255,6 @@ function SetupForm({
     }
     if (!progress.assigned) {
       await platformAdminApi.assignSystem(progress.clientId, {
-        systemCode: "pos",
         externalTenantId: progress.organizationId,
         metadata: { ownerEmail, ownerName, invitationStatus: "pending" },
       });
@@ -279,7 +293,7 @@ function SetupForm({
     } catch (error) {
       setMessage({
         type: "error",
-        text: creating
+        text: creating && !error.nothingCreated
           ? `${error.message} Press the button again to continue. It will not create a second client.`
           : error.message,
       });

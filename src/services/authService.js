@@ -1,4 +1,25 @@
 import { isSupabaseConfigured, supabase } from "../config/supabase";
+import api from "../app/axios";
+import { logStage } from "../utils/logger";
+
+const SESSION_TIMEOUT_MS = 10_000;
+const ROLE_LOOKUP_TIMEOUT_MS = 5_000;
+
+function withTimeout(promise, stage, timeoutMs = SESSION_TIMEOUT_MS) {
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      const error = new AuthenticationError(
+        "Session verification timed out. Please try again.",
+        "AUTH_TIMEOUT",
+      );
+      logStage(stage, error, { timeoutMs });
+      reject(error);
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
+}
 
 export class AuthenticationError extends Error {
   constructor(message, code = "AUTH_ERROR") {
@@ -80,13 +101,63 @@ export async function resolveSessionAuth(session) {
   const auth = sessionToAuth(session);
   if (!session || auth.role) return auth;
 
-  const { data, error } = await supabase
-    .from("user_roles")
-    .select("role_code")
-    .eq("user_id", session.user.id);
+  try {
+    const { data } = await withTimeout(api.get("/auth/session"), "session verification");
+    if (data?.role) {
+      return {
+        ...auth,
+        role: data.role,
+        platformAdmin: data.platformAdmin ?? null,
+      };
+    }
+  } catch (error) {
+    if (error?.code === "AUTH_TIMEOUT") {
+      logStage("session verification timeout", error);
+      throw error;
+    }
+    const status = error?.response?.status;
+    const code = error?.response?.data?.error?.code;
+    if (status === 503 && code === "PLATFORM_AUTH_UNAVAILABLE") {
+      const authError = new AuthenticationError(
+        error?.response?.data?.error?.message ??
+          "Platform administrator verification is temporarily unavailable.",
+        code,
+      );
+      logStage("session verification", authError, { status });
+      throw authError;
+    }
+    const isNetworkFailure = !error?.response;
+    const isTransientAuthFailure = [401, 403, 404, 408, 429, 500, 503].includes(status);
 
-  if (error) {
-    console.warn("Unable to resolve the current website role.", error.message);
+    if (isNetworkFailure || isTransientAuthFailure) {
+      logStage("session verification fallback", error, { status });
+    } else {
+      throw new AuthenticationError(
+        error?.response?.data?.error?.message ??
+          "Your Ximo workspace access could not be verified. Please try again.",
+        error?.response?.data?.error?.code ?? "ROLE_VERIFICATION_FAILED",
+      );
+    }
+  }
+
+  let data;
+  try {
+    const response = await withTimeout(
+      supabase
+        .from("user_roles")
+        .select("role_code")
+        .eq("user_id", session.user.id),
+      "fallback role lookup",
+      ROLE_LOOKUP_TIMEOUT_MS,
+    );
+
+    if (response.error) {
+      logStage("fallback role lookup", response.error);
+      return auth;
+    }
+    data = response.data;
+  } catch (error) {
+    logStage("fallback role lookup", error);
     return auth;
   }
 
@@ -110,7 +181,10 @@ export async function resolveSessionAuth(session) {
 export const authService = {
   async getSession() {
     ensureConfigured();
-    const { data, error } = await supabase.auth.getSession();
+    const { data, error } = await withTimeout(
+      supabase.auth.getSession(),
+      "session verification",
+    );
     if (error) throw friendlyError(error);
     return data.session;
   },

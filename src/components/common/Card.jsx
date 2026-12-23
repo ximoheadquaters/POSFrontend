@@ -7,8 +7,8 @@ export default function Card({
   return (
     <div
       className={`
-        bg-white border border-neutral-200 rounded-card p-6
-        ${hover ? "transition-shadow duration-200 hover:shadow-lg" : ""}
+        rounded-2xl border border-[#DDE8E0] bg-white p-4 sm:p-5
+        ${hover ? "transition-colors hover:border-[#C7D8CC]" : ""}
         ${className}
       `}
       {...props}

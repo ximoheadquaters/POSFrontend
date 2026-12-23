@@ -1,7 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import {
   formatSubscriptionDate,
-  getSubscriptionDaysRemaining,
   formatSubscriptionCountdown,
   getSubscriptionAccessState
 } from '../utils/subscriptionDateHelpers';

@@ -3,32 +3,62 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import MainLayout from "../layouts/MainLayout";
 import Spinner from "../components/common/Spinner";
 import AdminRoute from "./AdminRoute";
+import ClientRoute from "./ClientRoute";
 import DashboardLayout from "../layouts/DashboardLayout";
+import ClientLayout from "../layouts/ClientLayout";
 import PublicRoute from "./PublicRoute";
+import { logStage } from "../utils/logger";
 
-const LandingPage = lazy(() => import("../pages/Landing/LandingPage"));
-const AboutPage = lazy(() => import("../pages/About/AboutPage"));
-const ServicesPage = lazy(() => import("../pages/Services/ServicesPage"));
-const ContactPage = lazy(() => import("../pages/Contact/ContactPage"));
-const PricingPage = lazy(() => import("../pages/Pricing/PricingPage"));
-// Self-service signup and checkout are turned off: Ximo creates client accounts.
-// The Signup and Checkout pages are kept in the codebase so they can be re-enabled.
-const LoginPage = lazy(() => import("../pages/Login/LoginPage"));
-const ResetPasswordPage = lazy(
+function lazyRoute(importer, route) {
+  return lazy(() =>
+    importer().catch((error) => {
+      logStage("lazy route import", error, { route });
+      throw error;
+    }),
+  );
+}
+
+const LandingPage = lazyRoute(() => import("../pages/Landing/LandingPage"), "landing");
+const AboutPage = lazyRoute(() => import("../pages/About/AboutPage"), "about");
+const ServicesPage = lazyRoute(() => import("../pages/Services/ServicesPage"), "services");
+const ContactPage = lazyRoute(() => import("../pages/Contact/ContactPage"), "contact");
+const PricingPage = lazyRoute(() => import("../pages/Pricing/PricingPage"), "pricing");
+const ResetPasswordPage = lazyRoute(
   () => import("../pages/Login/ResetPasswordPage"),
+  "reset-password",
 );
-const NotFoundPage = lazy(() => import("../pages/NotFound/NotFoundPage"));
-const ClientsPage = lazy(
+const AccountVerifiedPage = lazyRoute(
+  () => import("../pages/Signup/AccountVerifiedPage"),
+  "account-verified",
+);
+const NotFoundPage = lazyRoute(() => import("../pages/NotFound/NotFoundPage"), "not-found");
+const ClientsPage = lazyRoute(
   () => import("../pages/Dashboard/Clients/ClientsPage"),
+  "clients",
 );
-const ClientDetailsPage = lazy(
+const ClientDetailsPage = lazyRoute(
   () => import("../pages/Dashboard/Clients/ClientDetailsPage"),
+  "client-details",
 );
-const ServersPage = lazy(
+const TenantBillingPage = lazyRoute(
+  () => import("../pages/Dashboard/Billing/TenantBillingPage"),
+  "tenant-billing",
+);
+const ServersPage = lazyRoute(
   () => import("../pages/Dashboard/Servers/ServersPage"),
+  "servers",
 );
-const ClientSetupPage = lazy(
+const ClientSetupPage = lazyRoute(
   () => import("../pages/Dashboard/POS/ClientSetupPage"),
+  "client-setup",
+);
+// Self-service signup and checkout are turned off: Ximo creates client accounts.
+// Those pages stay in the codebase so they can be turned on again.
+const LoginPage = lazyRoute(() => import("../pages/Login/LoginPage"), "login");
+const ClientHomePage = lazyRoute(() => import("../pages/Client/ClientHomePage"), "client-home");
+const ClientPlaceholderPage = lazyRoute(
+  () => import("../pages/Client/ClientPlaceholderPage"),
+  "client-placeholder",
 );
 
 function PageLoader() {
@@ -51,13 +81,49 @@ export default function AppRoutes() {
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/signup" element={<Navigate to="/contact" replace />} />
           <Route path="/checkout/*" element={<Navigate to="/contact" replace />} />
-          <Route path="/settings/billing" element={<Navigate to="/contact" replace />} />
-          <Route path="/billing" element={<Navigate to="/contact" replace />} />
+          <Route
+            path="/settings/billing"
+            element={<Navigate to="/client/billing" replace />}
+          />
+          <Route
+            path="/billing"
+            element={<Navigate to="/client/billing" replace />}
+          />
         </Route>
         <Route element={<PublicRoute />}>
           <Route path="/login" element={<LoginPage />} />
         </Route>
+        <Route path="/account-verified" element={<AccountVerifiedPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route element={<ClientRoute />}>
+          <Route path="/client" element={<ClientLayout />}>
+            <Route index element={<ClientHomePage />} />
+            <Route
+              path="reports"
+              element={<ClientPlaceholderPage section="reports" />}
+            />
+            <Route
+              path="branches"
+              element={<ClientPlaceholderPage section="branches" />}
+            />
+            <Route
+              path="inventory"
+              element={<ClientPlaceholderPage section="inventory" />}
+            />
+            <Route
+              path="customers"
+              element={<ClientPlaceholderPage section="customers" />}
+            />
+            <Route
+              path="settings"
+              element={<ClientPlaceholderPage section="settings" />}
+            />
+            <Route
+              path="billing"
+              element={<TenantBillingPage />}
+            />
+          </Route>
+        </Route>
         <Route element={<AdminRoute />}>
           <Route path="/admin" element={<DashboardLayout />}>
             <Route index element={<Navigate to="/admin/clients" replace />} />

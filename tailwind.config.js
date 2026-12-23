@@ -1,4 +1,4 @@
-﻿/** @type {import('tailwindcss').Config} */
+/** @type {import('tailwindcss').Config} */
 export default {
   content: [
     "./index.html",
@@ -46,9 +46,17 @@ export default {
           800: 'rgb(var(--neutral-800) / <alpha-value>)',
           900: 'rgb(var(--neutral-900) / <alpha-value>)',
         },
+        surface: {
+          canvas: '#F8F9FA',
+          warm: '#F8F7F5',
+          panel: '#FFFFFF',
+          border: '#DDE8E0',
+          muted: '#6B756E',
+          ink: '#211D1A',
+        },
       },
       fontFamily: {
-        sans: ['DM Sans', 'Aptos', 'Segoe UI', 'sans-serif'],
+        sans: ['Aptos', 'Segoe UI', 'sans-serif'],
       },
       fontSize: {
         'hero': ['3.5rem', { lineHeight: '1.1', letterSpacing: '-0.02em', fontWeight: '700' }],
@@ -68,6 +76,11 @@ export default {
       borderRadius: {
         'button': 'var(--radius-button)',
         'card': 'var(--radius-card)',
+        'panel': '20px',
+      },
+      boxShadow: {
+        'ximo-sm': '0 1px 2px rgba(15, 23, 42, 0.05)',
+        'ximo-md': '0 4px 12px rgba(15, 23, 42, 0.07)',
       },
     },
   },

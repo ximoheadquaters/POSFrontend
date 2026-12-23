@@ -343,7 +343,6 @@ function NoPos({ client, onLinked }) {
     setError("");
     try {
       await platformAdminApi.assignSystem(client.id, {
-        systemCode: "pos",
         externalTenantId: chosen,
       });
       onLinked();
