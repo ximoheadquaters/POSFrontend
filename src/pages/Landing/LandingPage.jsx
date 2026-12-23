@@ -1,6 +1,7 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { useForm } from "react-hook-form";
+import { ContactFormStatus, HoneypotField } from "../../components/contact/ContactFormParts";
+import useContactForm from "../../hooks/useContactForm";
 import Input from "../../components/common/Input";
 import Textarea from "../../components/common/Textarea";
 import { mockFaqs } from "../../data/faqs";
@@ -447,15 +448,7 @@ function FAQSection() {
 }
 
 function Contact() {
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm();
-  const onSubmit = (data) => {
-    console.log("Contact form submitted:", data);
-    alert("Thank you for your message! We will get back to you soon.");
-  };
+  const { register, errors, submit, sending, status } = useContactForm();
   return (
     <section
       id="contact"
@@ -511,7 +504,8 @@ function Contact() {
           </div>
 
           <form
-            onSubmit={handleSubmit(onSubmit)}
+            onSubmit={submit}
+            noValidate
             className="bg-[#FAFBF8] p-7 text-[#17241C] md:p-9 lg:p-10"
           >
             <div className="flex flex-col gap-3 border-b border-[#DDE5DE] pb-5">
@@ -584,11 +578,14 @@ function Contact() {
                 {...register("message", { required: "Required" })}
               />
             </div>
+            <HoneypotField register={register} />
+            <ContactFormStatus status={status} />
             <button
               type="submit"
-              className="mt-5 inline-flex min-h-[52px] w-full items-center justify-center rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#164F34]"
+              disabled={sending}
+              className="mt-5 inline-flex min-h-[52px] w-full items-center justify-center rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#164F34] disabled:opacity-60"
             >
-              Send inquiry
+              {sending ? "Sending..." : "Send inquiry"}
             </button>
           </form>
         </div>

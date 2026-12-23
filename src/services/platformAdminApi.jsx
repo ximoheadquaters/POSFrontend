@@ -77,6 +77,41 @@ function clientDisplayName(client) {
 const CLIENT_ACCOUNT_TYPES = new Set(["company", "individual", "qa"]);
 
 export const platformAdminApi = {
+  async listMessages() {
+    return assertResult(
+      await supabase
+        .from("contact_messages")
+        .select("id, name, email, subject, message, read_at, created_at")
+        .order("created_at", { ascending: false }),
+      "Messages could not be loaded.",
+    );
+  },
+
+  async countUnreadMessages() {
+    const { count, error } = await supabase
+      .from("contact_messages")
+      .select("id", { count: "exact", head: true })
+      .is("read_at", null);
+    return error ? 0 : count || 0;
+  },
+
+  async setMessageRead(id, read) {
+    assertResult(
+      await supabase
+        .from("contact_messages")
+        .update({ read_at: read ? new Date().toISOString() : null })
+        .eq("id", id),
+      "The message could not be changed.",
+    );
+  },
+
+  async deleteMessage(id) {
+    assertResult(
+      await supabase.from("contact_messages").delete().eq("id", id),
+      "The message could not be deleted.",
+    );
+  },
+
   async listClients() {
     const clientColumns =
       "id, kind, status, legal_name, display_name, primary_email, primary_phone, industry, created_at, client_systems(id, system_code, external_tenant_id, status)";

@@ -40,6 +40,10 @@ const ClientDetailsPage = lazyRoute(
   () => import("../pages/Dashboard/Clients/ClientDetailsPage"),
   "client-details",
 );
+const MessagesPage = lazyRoute(
+  () => import("../pages/Dashboard/Messages/MessagesPage"),
+  "messages",
+);
 const ServersPage = lazyRoute(
   () => import("../pages/Dashboard/Servers/ServersPage"),
   "servers",
@@ -115,6 +119,7 @@ export default function AppRoutes() {
             <Route path="clients" element={<ClientsPage />} />
             <Route path="clients/new" element={<ClientSetupPage />} />
             <Route path="clients/:clientId" element={<ClientDetailsPage />} />
+            <Route path="messages" element={<MessagesPage />} />
             <Route path="servers" element={<ServersPage />} />
             <Route path="pos/:organizationId" element={<ClientDetailsPage />} />
             <Route
